@@ -71,6 +71,8 @@ export interface Analysis {
 export interface Capabilities {
   live_capture: boolean;
   monitor_interfaces: string[];
+  wireless_interfaces: string[];
+  needs_root: boolean;
   reason: string | null;
 }
 

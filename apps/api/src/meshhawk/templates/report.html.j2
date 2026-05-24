@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>MeshHawk Report — {{ capture.original_filename }}</title>
+<style>
+  @page {
+    size: A4;
+    margin: 18mm 14mm 20mm 14mm;
+    @bottom-left {
+      content: "MeshHawk Report";
+      font-family: "Helvetica", sans-serif;
+      font-size: 8pt;
+      color: #64748b;
+    }
+    @bottom-right {
+      content: counter(page) " / " counter(pages);
+      font-family: "Helvetica", sans-serif;
+      font-size: 8pt;
+      color: #64748b;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Helvetica", "Arial", sans-serif;
+    color: #0f172a;
+    font-size: 10pt;
+    line-height: 1.5;
+    margin: 0;
+  }
+  h1, h2, h3, h4 { margin: 0; font-weight: 700; color: #0f172a; letter-spacing: -0.01em; }
+  h1 { font-size: 24pt; }
+  h2 { font-size: 14pt; margin-top: 12mm; }
+  h3 { font-size: 11pt; }
+  p  { margin: 0; }
+  hr { border: 0; border-top: 1px solid #e2e8f0; margin: 6mm 0; }
+  small { color: #64748b; }
+  .muted { color: #64748b; }
+  .mono { font-family: "Menlo", "Consolas", monospace; font-size: 9pt; }
+
+  .cover {
+    border-radius: 6mm;
+    padding: 10mm;
+    background: linear-gradient(135deg, #2563eb 0%, #9333ea 100%);
+    color: #fff;
+    margin-bottom: 8mm;
+  }
+  .cover h1 { color: #fff; font-size: 26pt; margin-bottom: 2mm; }
+  .cover .filename { font-size: 11pt; opacity: 0.92; }
+  .cover .meta {
+    margin-top: 6mm;
+    display: flex;
+    gap: 10mm;
+    font-size: 9pt;
+    opacity: 0.9;
+  }
+  .cover .badge {
+    display: inline-block;
+    padding: 1mm 3mm;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.18);
+    font-size: 8pt;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 3mm;
+  }
+
+  .summary-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4mm;
+    margin-bottom: 6mm;
+  }
+  .stat {
+    border: 1px solid #e2e8f0;
+    border-radius: 3mm;
+    padding: 4mm;
+    background: #f8fafc;
+  }
+  .stat .label {
+    font-size: 7pt;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: #64748b;
+    margin-bottom: 2mm;
+  }
+  .stat .value {
+    font-size: 18pt;
+    font-weight: 700;
+    color: #0f172a;
+  }
+  .stat .hint { color: #94a3b8; font-size: 8pt; margin-top: 1mm; }
+  .stat.mesh .value { color: #16a34a; }
+  .stat.mesh { background: #f0fdf4; border-color: #bbf7d0; }
+
+  .component {
+    border: 1px solid #e2e8f0;
+    border-radius: 4mm;
+    padding: 6mm;
+    margin-bottom: 5mm;
+    background: #ffffff;
+    break-inside: avoid;
+  }
+  .component.mesh {
+    background: #f0fdf4;
+    border-color: #bbf7d0;
+  }
+  .component-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 3mm;
+  }
+  .component-header h3 { font-size: 13pt; }
+  .pill {
+    display: inline-block;
+    padding: 0.8mm 2.5mm;
+    border-radius: 999px;
+    font-size: 7pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .pill.mesh { background: #16a34a; color: #fff; }
+  .pill.ad-hoc { background: #e2e8f0; color: #475569; }
+
+  .component-body {
+    display: grid;
+    grid-template-columns: 60mm 1fr;
+    gap: 5mm;
+    align-items: start;
+  }
+  .component-body .svg-wrap {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 3mm;
+    padding: 2mm;
+    text-align: center;
+  }
+  .component-body .svg-wrap svg { max-width: 100%; height: auto; }
+
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3mm;
+    margin-bottom: 3mm;
+  }
+  .metric {
+    border: 1px solid #e2e8f0;
+    border-radius: 2mm;
+    padding: 2mm 3mm;
+    background: #f8fafc;
+  }
+  .metric .label {
+    font-size: 6.5pt;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #64748b;
+  }
+  .metric .value { font-size: 11pt; font-weight: 700; color: #0f172a; }
+
+  .device-list { font-size: 8pt; }
+  .device-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 1.2mm 0;
+    border-bottom: 1px solid #f1f5f9;
+  }
+  .device-row:last-child { border-bottom: 0; }
+  .device-row .mac { font-family: "Menlo", monospace; color: #334155; }
+  .device-row .vendor { color: #64748b; }
+
+  .bssid-chips { margin-top: 2mm; }
+  .bssid {
+    display: inline-block;
+    font-family: "Menlo", monospace;
+    font-size: 7.5pt;
+    padding: 0.8mm 2.5mm;
+    border: 1px solid #e2e8f0;
+    border-radius: 999px;
+    margin: 0.5mm 1mm 0.5mm 0;
+    color: #475569;
+    background: #f8fafc;
+  }
+
+  .footer-meta {
+    margin-top: 10mm;
+    padding-top: 4mm;
+    border-top: 1px solid #e2e8f0;
+    font-size: 8pt;
+    color: #94a3b8;
+    display: flex;
+    justify-content: space-between;
+  }
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <div class="badge">MeshHawk Analysis Report</div>
+  <h1>{{ capture.original_filename }}</h1>
+  <div class="filename muted" style="color: rgba(255,255,255,0.85);">
+    Capture · {{ capture.source.value if capture.source.value is defined else capture.source }} ·
+    {{ size_human(capture.size_bytes) }}
+  </div>
+  <div class="meta">
+    <div><strong>Generated</strong> {{ generated_at }}</div>
+    <div><strong>Capture taken</strong> {{ capture.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</div>
+  </div>
+</section>
+
+<h2>Summary</h2>
+<div class="summary-grid">
+  <div class="stat">
+    <div class="label">Packets</div>
+    <div class="value">{{ "{:,}".format(analysis.packet_count) }}</div>
+  </div>
+  <div class="stat">
+    <div class="label">Unique MACs</div>
+    <div class="value">{{ analysis.node_count }}</div>
+    <div class="hint">{{ analysis.edge_count }} directed edges</div>
+  </div>
+  <div class="stat">
+    <div class="label">Components</div>
+    <div class="value">{{ analysis.component_count }}</div>
+  </div>
+  <div class="stat mesh">
+    <div class="label">Meshes detected</div>
+    <div class="value">{{ analysis.mesh_component_count }}</div>
+    <div class="hint">{{ analysis.analysis_ms }} ms to analyze</div>
+  </div>
+</div>
+
+<h2>Components</h2>
+{% if components|length == 0 %}
+  <p class="muted">No connected components were extracted from this capture.</p>
+{% endif %}
+
+{% for c in components %}
+<div class="component {{ 'mesh' if c.is_mesh else '' }}">
+  <div class="component-header">
+    <h3>Component {{ c.index }}</h3>
+    {% if c.is_mesh %}
+      <span class="pill mesh">Mesh detected</span>
+    {% else %}
+      <span class="pill ad-hoc">Star / Ad-hoc</span>
+    {% endif %}
+  </div>
+
+  <div class="component-body">
+    <div class="svg-wrap">
+      {{ c.svg | safe }}
+    </div>
+    <div>
+      <div class="metrics">
+        <div class="metric">
+          <div class="label">Density</div>
+          <div class="value">{{ "%.3f"|format(c.density) }}</div>
+        </div>
+        <div class="metric">
+          <div class="label">Diameter</div>
+          <div class="value">{{ c.diameter if c.diameter is not none else "—" }}</div>
+        </div>
+        <div class="metric">
+          <div class="label">Nodes / Edges</div>
+          <div class="value">{{ c.node_count }} / {{ c.edge_count }}</div>
+        </div>
+      </div>
+
+      {% if c.bssids %}
+      <div class="bssid-chips">
+        {% for b in c.bssids %}<span class="bssid">{{ b }}</span>{% endfor %}
+      </div>
+      {% endif %}
+
+      <div class="device-list" style="margin-top: 3mm;">
+        {% for n in c.nodes %}
+        <div class="device-row">
+          <span class="mac">{{ n.mac }}</span>
+          <span class="vendor">{{ n.vendor if n.vendor else "—" }}</span>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endfor %}
+
+<div class="footer-meta">
+  <span>MeshHawk · local-first WiFi mesh analyzer</span>
+  <span>Capture {{ capture.id }}</span>
+</div>
+
+</body>
+</html>

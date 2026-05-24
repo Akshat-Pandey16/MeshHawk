@@ -1,4 +1,4 @@
-import { Laptop, Moon, Sun } from "lucide-react";
+import { Check, Laptop, Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -25,17 +25,21 @@ export function ThemeToggle() {
           <Moon className="absolute size-4 rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {items.map(({ value, label, icon: Icon }) => (
-          <DropdownMenuItem
-            key={value}
-            onClick={() => setTheme(value)}
-            className={theme === value ? "bg-accent text-accent-foreground" : ""}
-          >
-            <Icon className="size-4" />
-            {label}
-          </DropdownMenuItem>
-        ))}
+      <DropdownMenuContent align="end" className="w-40">
+        {items.map(({ value, label, icon: Icon }) => {
+          const active = theme === value;
+          return (
+            <DropdownMenuItem
+              key={value}
+              onClick={() => setTheme(value)}
+              className="flex items-center gap-2 pr-8"
+            >
+              <Icon className="size-4 text-muted-foreground" />
+              <span className="flex-1">{label}</span>
+              {active && <Check className="size-3.5 text-primary" aria-hidden />}
+            </DropdownMenuItem>
+          );
+        })}
       </DropdownMenuContent>
     </DropdownMenu>
   );

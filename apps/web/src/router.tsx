@@ -2,7 +2,6 @@ import { createBrowserRouter } from "react-router-dom";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { RedirectIfAuthed, RequireAuth } from "@/components/layout/RouteGuards";
 import { AnalysisPage } from "@/features/analysis/AnalysisPage";
-import { ReportPage } from "@/features/analysis/ReportPage";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { SignupPage } from "@/features/auth/SignupPage";
 import { CapturesPage } from "@/features/captures/CapturesPage";
@@ -29,7 +28,6 @@ export const router = createBrowserRouter([
           { path: "/captures", element: <CapturesPage /> },
           { path: "/captures/new", element: <UploadPage /> },
           { path: "/captures/:captureId", element: <AnalysisPage /> },
-          { path: "/captures/:captureId/report", element: <ReportPage /> },
           { path: "/live", element: <LiveScanPage /> },
         ],
       },

@@ -13,34 +13,29 @@
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](#license)
 
 Drop in any `.pcap` / `.pcapng`. MeshHawk reconstructs the 802.11 topology,
-scores every connected component for "mesh-ness", and gives you a live,
-animated map of who's really talking to whom — without a single byte leaving
-your machine.
+scores every connected component for "mesh-ness", and shows you a live map of
+who's really talking to whom — without a single byte leaving your machine.
 
 </div>
 
 ---
 
-## Why
+## What it does
 
-The original MeshHawk (2023) was a hackathon-era prototype: hard-coded
-Firebase keys, SSH-into-a-Pi scanning, bash + ettercap attack scripts, three
-lockfiles, no tests, dead code on every page. v2 is a from-scratch rewrite
-focused on running **completely locally** on a single machine with
-production-grade tooling.
-
-| Concern | v1 (2023) | v2 (2026) |
-|---|---|---|
-| Backend | FastAPI + pyrebase + leaked Firebase keys | FastAPI 0.118 + SQLAlchemy 2 (async) + JWT + Argon2id |
-| Packet parsing | pyshark (tshark subprocess) | scapy (pure Python, no subprocess) |
-| Queue | `BackgroundTasks` | **ARQ on Redis** (durable, retries, observable) |
-| Database | None (lost on restart) | **Postgres 18** with proper indexes & check constraints |
-| Frontend | React 18 + Vite 4 + Highcharts + jotai | React 19 + Vite 8 + Tailwind 4 + shadcn/ui + React Flow + Recharts |
-| Live capture | SSH to a Pi at `192.168.1.1` with hardcoded password | Local scapy with capability auto-detection |
-| Attack mode | Stubs around `ettercap`/`airgeddon`/`aireplay-ng` | Removed (purely defensive now) |
-| Auth | Decorative (routes commented out) | Real (JWT access + refresh, OAuth2 password flow) |
-| Tests | None | pytest + 12 unit tests + manual E2E smoke |
-| Tooling | Three lockfiles, no Makefile | uv, biome, ruff, single Makefile |
+- **Topology reconstruction** — extracts QoS-data frames with scapy, resolves
+  source / destination per the 802.11 DS flags, and builds a directed MAC
+  graph in networkx.
+- **Mesh detection** — partitions the graph into weakly-connected components
+  and scores each one. A component is classified as a mesh when every node has
+  degree ≥ 70 % of the component size.
+- **Per-component details** — density, undirected diameter, BSSIDs, and the
+  full device list with OUI vendor lookup (cached on disk after the first
+  call).
+- **Two ingest paths** — upload a capture from disk, or — when a WiFi card is
+  in 802.11 monitor mode — sniff straight from the browser. The live-capture
+  capability is auto-detected at runtime.
+- **Printable report** — a per-capture report with all components, devices,
+  and metrics, ready for `Cmd/Ctrl + P`.
 
 ---
 
@@ -48,13 +43,13 @@ production-grade tooling.
 
 ```
                   ┌─────────────────────────┐
-                  │   React 19 + Vite 8     │
+                  │   React + Vite          │
                   │   (apps/web, :5173)     │
                   └────────────┬────────────┘
                                │  JWT (Bearer)
                                ▼
                   ┌─────────────────────────┐
-                  │   FastAPI 0.118         │
+                  │   FastAPI               │
                   │   (apps/api, :8000)     │
                   │                         │
                   │  /auth  /captures       │
@@ -80,23 +75,25 @@ production-grade tooling.
                   └─────────────────────────┘
 ```
 
-**Analysis pipeline (per capture):**
+**Per-capture pipeline:**
 
 1. **Upload** — multipart `pcap` (+ optional airodump `csv`) lands in
    `MESHHAWK_UPLOAD_DIR`. The API returns `201` with status `pending` and
    enqueues `analyze_capture(capture_id)` to Redis.
-2. **Parse** — scapy walks the pcap, keeps only QoS-data frames
-   (`type == 2 && Dot11QoS present`), resolves source/dest/BSSID per the
-   `to_ds` / `from_ds` flags, filters broadcast/null/multicast MACs.
+2. **Parse** — scapy walks the capture (auto-detects pcap vs pcapng), keeps
+   only QoS-data frames (`type == 2 && Dot11QoS present`), resolves
+   source/dest/BSSID per the `to_ds` / `from_ds` flags, filters
+   broadcast/null/multicast MACs.
 3. **Graph** — every unique `(src, dst)` becomes a directed edge in a
    `networkx.DiGraph`. Components are extracted via
    `weakly_connected_components`.
-4. **Score** — per component: density, undirected diameter, and the
-   mesh heuristic (`every node has degree ≥ 0.7 × (n − 1)`).
+4. **Score** — per component: density, undirected diameter, and the mesh
+   heuristic (`every node has degree ≥ 0.7 × (n − 1)`).
 5. **Enrich** — first 3 MAC octets (OUI) → vendor via `api.macvendors.com`,
    cached on disk in the `mac_vendors` table.
-6. **Persist** — full result lands in `analyses.result` (JSONB, GIN-indexed),
-   capture status flips to `ready`, frontend's React Query auto-refetches.
+6. **Persist** — full result lands in `analyses.result` (JSONB,
+   GIN-indexed), capture status flips to `ready`, and the frontend's React
+   Query auto-refetches.
 
 ---
 
@@ -110,7 +107,7 @@ production-grade tooling.
 | Python | 3.13 | system / [pyenv](https://github.com/pyenv/pyenv) |
 | uv | 0.5+ | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
 | Node | 22+ LTS (24 tested) | [nvm](https://github.com/nvm-sh/nvm) recommended |
-| Bun **or** pnpm **or** npm | latest | `npm i -g bun pnpm` (Makefile auto-detects) |
+| Bun **or** pnpm **or** npm | latest | Makefile auto-detects |
 
 Verify with:
 
@@ -125,20 +122,20 @@ make setup            # .env, deps, postgres+redis, migrations, demo user
 make dev              # API (:8000) + worker + web (:5173)
 ```
 
-Then open **http://localhost:5173** and sign in:
+Then open **http://localhost:5173** and sign in with the seeded demo account:
 
 ```
 demo@meshhawk.dev / meshhawk
 ```
 
-That's it. Drop in a `.pcap` and watch the topology render.
+Drop in a `.pcap` to see the topology.
 
 ---
 
 ## Makefile reference
 
 ```
-make help                   # show all targets (color-coded)
+make help                   # show all targets
 
 # Setup
 make setup                  # one-shot first-run (env + deps + db + seed)
@@ -186,58 +183,46 @@ meshhawk/
 ├── apps/
 │   ├── api/                              # FastAPI service
 │   │   ├── alembic/
-│   │   │   ├── env.py
-│   │   │   └── versions/0001_initial.py
 │   │   ├── src/meshhawk/
 │   │   │   ├── main.py                   # app factory + lifespan + exc handlers
 │   │   │   ├── config.py                 # pydantic-settings (MESHHAWK_ env vars)
 │   │   │   ├── db.py                     # async engine, sessionmaker, deps
-│   │   │   ├── core/
-│   │   │   │   ├── security.py           # argon2id + JWT access/refresh
-│   │   │   │   ├── exceptions.py         # domain errors → HTTP envelopes
-│   │   │   │   └── logging.py            # structlog
+│   │   │   ├── core/                     # security, exceptions, logging
 │   │   │   ├── models/                   # SQLAlchemy ORM (User, Capture, Analysis, MacVendor)
 │   │   │   ├── schemas/                  # Pydantic request/response DTOs
-│   │   │   ├── repos/                    # repository pattern (DRY query layer)
+│   │   │   ├── repos/                    # repository pattern (query layer)
 │   │   │   ├── services/
-│   │   │   │   ├── pcap_parser.py        # scapy → PcapStats
+│   │   │   │   ├── pcap_parser.py        # scapy → PcapStats (pcap + pcapng)
 │   │   │   │   ├── csv_parser.py         # airodump CSV → two sections
 │   │   │   │   ├── graph_analyzer.py     # networkx → GraphMetrics
-│   │   │   │   ├── mac_vendor.py         # OUI lookup w/ on-disk cache
+│   │   │   │   ├── mac_vendor.py         # OUI lookup with on-disk cache
 │   │   │   │   ├── live_capture.py       # scapy live + capability detection
 │   │   │   │   ├── storage.py            # safe file uploads
 │   │   │   │   └── analysis_pipeline.py  # orchestrates parser → graph → vendor
 │   │   │   ├── queue/                    # ARQ worker settings + Redis pool
 │   │   │   ├── tasks/                    # ARQ task functions
-│   │   │   ├── api/
-│   │   │   │   ├── deps.py               # Annotated deps for FastAPI
-│   │   │   │   ├── router.py             # /api/v1 root
-│   │   │   │   └── routes/               # auth, captures, analyses, live, system
+│   │   │   ├── api/                      # FastAPI routers + deps
 │   │   │   └── scripts/seed.py
-│   │   ├── tests/                        # pytest (unit + async)
+│   │   ├── tests/
 │   │   ├── alembic.ini
-│   │   └── pyproject.toml                # uv-managed
-│   │
-│   └── web/                              # Vite + React 19
+│   │   └── pyproject.toml
+│   └── web/                              # Vite + React
 │       ├── src/
 │       │   ├── main.tsx, router.tsx
-│       │   ├── index.css                 # Tailwind 4 + Mesh Aurora tokens
+│       │   ├── index.css                 # Tailwind 4 design tokens
 │       │   ├── lib/                      # api client, queryClient, types, utils
 │       │   ├── stores/                   # zustand (auth, theme)
 │       │   ├── hooks/                    # TanStack Query hooks
 │       │   ├── components/
-│       │   │   ├── ui/                   # shadcn primitives (button, card, …)
-│       │   │   ├── layout/               # AuroraBackground, Navbar, ThemeToggle, …
+│       │   │   ├── ui/                   # shadcn primitives
+│       │   │   ├── layout/               # AuroraBackground, Navbar, CustomCursor, …
 │       │   │   ├── network/              # NetworkGraph (React Flow), ComponentCard
 │       │   │   ├── viz/                  # PowerChart (Recharts)
 │       │   │   └── common/               # StatCard, StatusPill, EmptyState
 │       │   └── features/                 # one folder per page-flow
-│       │       ├── auth/   home/  captures/  analysis/  live/  system/
-│       ├── package.json
-│       ├── vite.config.ts, tsconfig*.json, biome.json, components.json
-│
+│       └── package.json, vite.config.ts, biome.json
 ├── docker/postgres/init.sql              # citext + pgcrypto extensions
-├── docker-compose.yml                    # postgres:18-alpine + redis:8-alpine
+├── docker-compose.yml                    # postgres + redis
 ├── Makefile
 ├── .env.example
 └── README.md
@@ -247,7 +232,7 @@ meshhawk/
 
 ## Database
 
-Migrations are managed by Alembic (`apps/api/alembic/`). Four tables:
+Migrations live in `apps/api/alembic/`. Four tables:
 
 | Table | Notes |
 |---|---|
@@ -340,11 +325,10 @@ VITE_API_BASE_URL=http://localhost:8000
 
 ## Frontend
 
-- **Vite 8 + React 19 + TypeScript 6** with strict mode
+- **Vite + React + TypeScript** with strict mode
 - **Tailwind v4** (CSS-first config, no `tailwind.config.js`) — see
-  [src/index.css](apps/web/src/index.css) for the **Mesh Aurora** design tokens
-  (midnight base, electric cyan primary, violet secondary, lime "mesh" accent,
-  full light + dark variants)
+  [src/index.css](apps/web/src/index.css) for the design tokens, with full
+  light + dark variants
 - **shadcn/ui** primitives, Radix under the hood
 - **TanStack Query v5** for server state (smart polling: rows refresh every
   1.2 s while `analyzing`, then back off to 30 s)
@@ -352,12 +336,11 @@ VITE_API_BASE_URL=http://localhost:8000
 - **React Router v7**
 - **React Flow** (`@xyflow/react`) for the network graph; **Recharts** for
   power bars
-- **Motion** (formerly Framer Motion) for page transitions, hero, status
-  ripples
+- **Motion** (formerly Framer Motion) for transitions and status ripples
 - **Biome** for lint + format
 
-The whole UI is responsive (mobile-first breakpoints throughout) and supports
-**Light / Dark / System** via the navbar toggle.
+The whole UI is responsive and supports **Light / Dark / System** via the
+navbar toggle.
 
 ---
 
@@ -371,8 +354,8 @@ The `/live/capabilities` route does runtime detection:
 - `geteuid() == 0`
 
 When all pass, the UI lights up `LiveScanPage` with the detected interfaces
-and a duration slider. Otherwise we render the reason inline ("No interface in
-monitor mode…", "Live capture requires root…").
+and a duration slider. Otherwise the reason is rendered inline ("No interface
+in monitor mode…", "Live capture requires root…").
 
 To enable, put your card in monitor mode and run the API with sudo:
 
@@ -389,17 +372,13 @@ sudo -E uv run uvicorn meshhawk.main:app --reload
 make test                            # apps/api: pytest -q
 ```
 
-Currently 12 unit tests covering:
+Unit tests cover:
 
 - `graph_analyzer` — empty graph, multi-component, triangle is mesh,
   single-edge is not, threshold validation
 - `csv_parser` — both airodump sections, empty input, single-section
 - `core.security` — password roundtrip, access/refresh roundtrip, type
   validation, tampered token rejection
-
-E2E smoke (manual): the full upload→worker→analyze→result loop is validated
-with a synthetic 4-MAC mesh pcap — see the bottom of the
-[development notes](#development-notes).
 
 ---
 
@@ -417,68 +396,11 @@ make services.reset    # nukes Postgres + Redis volumes, re-runs migrations + se
 
 ---
 
-## Tech choices, in one sentence each
-
-- **uv** over pip/poetry: ~10× faster, single binary, native lockfile.
-- **scapy** over pyshark: pure Python, no tshark subprocess, identical accuracy.
-- **ARQ** over Celery: async-native (matches FastAPI mental model),
-  Redis-backed, durable, observable, light.
-- **Postgres 18** with `CITEXT` + `JSONB` + `GIN`: case-insensitive emails for
-  free, queryable analysis results.
-- **Argon2id** over bcrypt: winner of the 2015 PHC, memory-hard.
-- **React 19 + Tailwind v4** with **shadcn/ui**: industry-recognized, you own
-  the component code, zero runtime UI library bloat.
-- **React Flow** over Highcharts: MIT-licensed (Highcharts is commercial),
-  purpose-built for node-edge layouts, beautiful out of the box.
-- **TanStack Query** over Redux/SWR: server-state is the bulk of the
-  complexity, this kills it without ceremony.
-
----
-
-## Development notes
-
-A fast-loop dev session looks like:
-
-```bash
-make services.up                          # postgres + redis (background)
-make -j 3 api.dev worker.dev web.dev      # all three, auto-reload
-```
-
-API auto-reloads on edits via uvicorn `--reload`. The ARQ worker auto-reloads
-via `arq --watch src`. Vite is HMR.
-
-`make db.revision m="add foo column"` autogenerates a migration. Always
-inspect the diff before committing.
-
-To verify the full pipeline locally without a real capture, generate a
-synthetic one:
-
-```python
-# tests/gen_synth.py
-from scapy.all import wrpcap
-from scapy.layers.dot11 import Dot11, Dot11QoS, RadioTap
-
-bssid = "00:11:22:33:44:55"
-macs = ["aa:bb:cc:dd:ee:01", "aa:bb:cc:dd:ee:02",
-        "aa:bb:cc:dd:ee:03", "aa:bb:cc:dd:ee:04"]
-packets = []
-for i, a in enumerate(macs):
-    for b in macs[i + 1:]:
-        for src, dst in ((a, b), (b, a)):
-            packets.append(
-                RadioTap() / Dot11(type=2, subtype=8, addr1=dst, addr2=src, addr3=bssid)
-                / Dot11QoS() / b"x"
-            )
-wrpcap("/tmp/full-mesh.pcap", packets)
-```
-
-Upload through the UI; analysis should return `is_mesh: true` with density
-1.0.
-
----
-
 ## License
 
-MIT. See `pyproject.toml`. Original v1 contributors are credited in
-`AUTHORS` (Akshat Pandey, Sanskar Dwivedi, Yash Sakre, Ranjit Ranjan,
-Jayash Tripathi, Poorva Diwan).
+MIT.
+
+## Authors
+
+Akshat Pandey, Sanskar Dwivedi, Yash Sakre, Ranjit Ranjan, Jayash Tripathi,
+Poorva Diwan.

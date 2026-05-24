@@ -1,4 +1,3 @@
-import { motion } from "motion/react";
 import { ChevronRight, Network, Sparkles, Waypoints } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -13,18 +12,12 @@ interface ComponentCardProps {
 
 export function ComponentCard({ component, active, onSelect }: ComponentCardProps) {
   return (
-    <motion.button
-      layout
-      type="button"
-      onClick={onSelect}
-      whileHover={{ y: -2 }}
-      whileTap={{ scale: 0.98 }}
-      className="w-full text-left"
-    >
+    <button type="button" onClick={onSelect} className="w-full text-left">
       <Card
         className={cn(
-          "transition-all",
-          active && "border-glow ring-1 ring-primary/40",
+          "transition-[border-color,box-shadow,background] duration-200",
+          "hover:border-border-strong",
+          active && "border-primary/60 ring-1 ring-primary/30",
           component.is_mesh && "bg-mesh/5",
         )}
       >
@@ -63,7 +56,7 @@ export function ComponentCard({ component, active, onSelect }: ComponentCardProp
           />
         </CardContent>
       </Card>
-    </motion.button>
+    </button>
   );
 }
 
@@ -77,7 +70,7 @@ function Metric({
   value: string;
 }) {
   return (
-    <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-background/40 px-2.5 py-1.5">
+    <div className="flex items-center gap-2 rounded-lg border border-border bg-background/40 px-2.5 py-1.5">
       <Icon className="size-3.5 text-muted-foreground" />
       <div className="flex flex-col leading-tight">
         <span className="text-[10px] uppercase tracking-wider text-muted-foreground">{label}</span>

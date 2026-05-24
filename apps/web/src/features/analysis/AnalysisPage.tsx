@@ -1,7 +1,7 @@
 import { motion } from "motion/react";
 import {
   ArrowLeft,
-  ArrowRight,
+  Download,
   FileText,
   Loader2,
   Network,
@@ -11,7 +11,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { EmptyState } from "@/components/common/EmptyState";
 import { StatCard } from "@/components/common/StatCard";
 import { StatusPill } from "@/components/common/StatusPill";
@@ -24,16 +24,21 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useAnalysis, useCapture, useRerunAnalysis } from "@/hooks/useCaptures";
+import {
+  useAnalysis,
+  useCapture,
+  useDownloadReport,
+  useRerunAnalysis,
+} from "@/hooks/useCaptures";
 import { cn, formatBytes, formatRelativeTime, shortMac } from "@/lib/utils";
 
 export function AnalysisPage() {
   const { captureId = "" } = useParams();
-  const navigate = useNavigate();
   const capture = useCapture(captureId);
   const analysisReady = capture.data?.status === "ready";
   const analysis = useAnalysis(captureId, analysisReady);
   const rerun = useRerunAnalysis();
+  const downloadReport = useDownloadReport();
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
 
   useEffect(() => {
@@ -114,11 +119,15 @@ export function AnalysisPage() {
             <Button
               variant="gradient"
               size="lg"
-              disabled={!analysisReady}
-              onClick={() => navigate(`/captures/${cap.id}/report`)}
+              disabled={!analysisReady || downloadReport.isPending}
+              onClick={() => downloadReport.mutate(cap.id)}
             >
-              Report
-              <ArrowRight className="size-4" />
+              {downloadReport.isPending ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Download className="size-4" />
+              )}
+              {downloadReport.isPending ? "Generating…" : "Download report"}
             </Button>
           </>
         }

@@ -19,7 +19,17 @@ log = get_logger(__name__)
 class CaptureCapability:
     available: bool
     interfaces: list[str]
+    wireless_interfaces: list[str]
+    needs_root: bool
     reason: str | None = None
+
+
+def _read_iface_type(iface: str) -> str | None:
+    try:
+        with open(f"/sys/class/net/{iface}/type") as fh:
+            return fh.read().strip()
+    except OSError:
+        return None
 
 
 class LiveCaptureService:
@@ -28,38 +38,55 @@ class LiveCaptureService:
 
     def capability(self) -> CaptureCapability:
         if os.name != "posix":
-            return CaptureCapability(False, [], "Live capture requires a POSIX host.")
+            return CaptureCapability(
+                False, [], [], False, "Live capture requires a Linux host."
+            )
         if shutil.which("ip") is None and shutil.which("iw") is None:
-            return CaptureCapability(False, [], "Neither `ip` nor `iw` found in PATH.")
-        interfaces = self._monitor_interfaces()
-        if not interfaces:
+            return CaptureCapability(
+                False, [], [], False, "Neither `ip` nor `iw` was found in PATH."
+            )
+
+        monitor: list[str] = []
+        wireless: list[str] = []
+        try:
+            from scapy.arch import get_if_list
+            ifaces = get_if_list()
+        except Exception:
+            ifaces = []
+
+        for iface in ifaces:
+            t = _read_iface_type(iface)
+            if t == "803":
+                monitor.append(iface)
+            elif t == "1":
+                if os.path.isdir(f"/sys/class/net/{iface}/wireless") or os.path.isdir(
+                    f"/sys/class/net/{iface}/phy80211"
+                ):
+                    wireless.append(iface)
+
+        needs_root = os.geteuid() != 0
+
+        if not monitor:
+            hint = ", ".join(wireless) if wireless else "your wireless interface"
+            reason = (
+                "No interface is currently in 802.11 monitor mode. "
+                f"To enable, put {hint} into monitor mode (requires root); "
+                "for example with `airmon-ng start <iface>` or `iw dev <iface> set type monitor`. "
+                "Doing this disconnects the interface from any WiFi network."
+            )
+            return CaptureCapability(False, [], wireless, needs_root, reason)
+
+        if needs_root:
             return CaptureCapability(
                 False,
-                [],
-                "No interface in monitor mode. Run e.g. `airmon-ng start wlan0`.",
+                monitor,
+                wireless,
+                True,
+                "A monitor-mode interface was detected, but live capture requires running "
+                "the API as root (e.g. `sudo -E uv run uvicorn meshhawk.main:app`).",
             )
-        if os.geteuid() != 0:
-            return CaptureCapability(
-                False,
-                interfaces,
-                "Live capture requires root privileges (run the API with sudo).",
-            )
-        return CaptureCapability(True, interfaces)
 
-    @staticmethod
-    def _monitor_interfaces() -> list[str]:
-        from scapy.arch import get_if_list
-
-        candidates: list[str] = []
-        for iface in get_if_list():
-            try:
-                with open(f"/sys/class/net/{iface}/type") as fh:
-                    iface_type = fh.read().strip()
-            except OSError:
-                continue
-            if iface_type == "803":
-                candidates.append(iface)
-        return candidates
+        return CaptureCapability(True, monitor, wireless, False)
 
     async def capture(self, interface: str, duration_seconds: int) -> StoredFile:
         cap = self.capability()

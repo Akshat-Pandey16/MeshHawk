@@ -1,6 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { analysesApi, capturesApi, liveApi, readApiError, systemApi } from "@/lib/api";
+import {
+  analysesApi,
+  capturesApi,
+  liveApi,
+  readApiError,
+  systemApi,
+  triggerBlobDownload,
+} from "@/lib/api";
 
 const QK = {
   captures: ["captures"] as const,
@@ -64,6 +71,16 @@ export function useDeleteCapture() {
       toast.success("Capture deleted.");
     },
     onError: (e) => toast.error(readApiError(e, "Delete failed.")),
+  });
+}
+
+export function useDownloadReport() {
+  return useMutation({
+    mutationFn: async (captureId: string) => {
+      const { blob, filename } = await analysesApi.downloadPdf(captureId);
+      triggerBlobDownload(blob, filename);
+    },
+    onError: (e) => toast.error(readApiError(e, "Could not generate the report.")),
   });
 }
 

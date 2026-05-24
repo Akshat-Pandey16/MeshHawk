@@ -22,6 +22,8 @@ async def get_capabilities(live: LiveCaptureDep) -> CapabilitiesOut:
     return CapabilitiesOut(
         live_capture=cap.available,
         monitor_interfaces=cap.interfaces,
+        wireless_interfaces=cap.wireless_interfaces,
+        needs_root=cap.needs_root,
         reason=cap.reason,
     )
 

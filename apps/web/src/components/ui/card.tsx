@@ -6,7 +6,9 @@ function Card({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card"
       className={cn(
-        "glass rounded-2xl text-card-foreground shadow-sm transition-colors",
+        "rounded-2xl border border-border bg-card text-card-foreground",
+        "shadow-[0_1px_0_0_color-mix(in_oklch,var(--foreground)_6%,transparent)_inset,0_2px_6px_-2px_color-mix(in_oklch,black_15%,transparent)]",
+        "transition-[box-shadow,border-color,transform] duration-200",
         className,
       )}
       {...props}

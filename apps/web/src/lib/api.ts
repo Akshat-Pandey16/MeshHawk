@@ -110,7 +110,27 @@ export const analysesApi = {
   rerun: async (captureId: string) => {
     await apiClient.post(`/analyses/by-capture/${captureId}/rerun`);
   },
+  downloadPdf: async (captureId: string): Promise<{ blob: Blob; filename: string }> => {
+    const response = await apiClient.get<Blob>(`/analyses/by-capture/${captureId}/report.pdf`, {
+      responseType: "blob",
+    });
+    const disposition = response.headers["content-disposition"] ?? "";
+    const match = /filename="?([^";]+)"?/i.exec(disposition);
+    const filename = match?.[1] ?? `meshhawk-report-${captureId}.pdf`;
+    return { blob: response.data, filename };
+  },
 };
+
+export function triggerBlobDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 export const liveApi = {
   capabilities: async () =>

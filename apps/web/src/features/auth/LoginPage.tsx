@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { motion } from "motion/react";
-import { Eye, EyeOff, Loader2, LogIn } from "lucide-react";
+import { Eye, EyeOff, Loader2, LogIn, ShieldCheck, Sparkles, Zap } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link } from "react-router-dom";
@@ -18,6 +18,12 @@ const schema = z.object({
   password: z.string().min(1, "Required."),
 });
 type FormValues = z.infer<typeof schema>;
+
+const HIGHLIGHTS = [
+  { icon: ShieldCheck, label: "Argon2id + JWT", note: "Modern password hashing, access + refresh tokens." },
+  { icon: Zap, label: "ARQ + Redis", note: "Heavy analysis runs on a durable, observable worker." },
+  { icon: Sparkles, label: "Zero telemetry", note: "Postgres is local. Files are local. Nothing phones home." },
+];
 
 export function LoginPage() {
   const login = useLogin();
@@ -41,22 +47,26 @@ export function LoginPage() {
           className="hidden flex-col gap-6 lg:flex"
         >
           <Logo className="scale-110" />
-          <h2 className="text-4xl font-bold tracking-tight">
+          <h2 className="text-balance text-4xl font-bold leading-[1.05] tracking-tight">
             Sign in to <span className="text-gradient">MeshHawk</span>
           </h2>
-          <p className="max-w-md text-base text-muted-foreground">
-            Upload a packet capture, watch us reconstruct the network topology in seconds,
-            and surface the mesh the moment it appears.
+          <p className="max-w-md text-balance text-base text-muted-foreground">
+            Drop in a packet capture, watch us reconstruct the network topology in seconds, and
+            surface the mesh the moment it appears.
           </p>
-          <ul className="flex flex-col gap-3 text-sm text-muted-foreground">
-            {[
-              "Argon2id passwords + JWT access/refresh",
-              "scapy + networkx pipeline, queued via ARQ",
-              "All data stays on your laptop — no third-party calls",
-            ].map((line) => (
-              <li key={line} className="flex items-start gap-2">
-                <span className="mt-1.5 inline-block size-1.5 rounded-full bg-primary shadow-[0_0_8px_var(--primary)]" />
-                {line}
+          <ul className="flex flex-col gap-3">
+            {HIGHLIGHTS.map((h) => (
+              <li
+                key={h.label}
+                className="flex items-start gap-3 rounded-xl border border-border bg-card/60 p-3.5 backdrop-blur"
+              >
+                <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary">
+                  <h.icon className="size-4" />
+                </div>
+                <div className="flex flex-col">
+                  <span className="text-sm font-semibold">{h.label}</span>
+                  <span className="text-xs text-muted-foreground">{h.note}</span>
+                </div>
               </li>
             ))}
           </ul>
@@ -73,7 +83,7 @@ export function LoginPage() {
                 <Logo className="mx-auto" />
               </div>
               <div className="flex flex-col gap-1">
-                <h1 className="text-2xl font-semibold">Welcome back</h1>
+                <h1 className="text-2xl font-semibold tracking-tight">Welcome back</h1>
                 <p className="text-sm text-muted-foreground">
                   Use the seeded demo account or sign in with your own.
                 </p>

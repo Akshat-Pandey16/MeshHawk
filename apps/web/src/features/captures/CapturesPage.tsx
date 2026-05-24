@@ -1,5 +1,6 @@
 import { motion } from "motion/react";
 import {
+  ChevronRight,
   CloudUpload,
   FileWarning,
   Loader2,
@@ -10,6 +11,7 @@ import {
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { EmptyState } from "@/components/common/EmptyState";
+import { SpotlightCard } from "@/components/common/SpotlightCard";
 import { StatusPill } from "@/components/common/StatusPill";
 import { PageHeader, PageShell } from "@/components/layout/PageShell";
 import { Badge } from "@/components/ui/badge";
@@ -67,8 +69,8 @@ export function CapturesPage() {
       {captures.isLoading ? (
         <div className="grid gap-3">
           {[0, 1, 2].map((i) => (
-            <Card key={i} className="animate-pulse">
-              <CardContent className="h-20 bg-shimmer animate-shimmer" />
+            <Card key={i}>
+              <CardContent className="h-20 bg-shimmer animate-shimmer rounded-2xl" />
             </Card>
           ))}
         </div>
@@ -77,6 +79,7 @@ export function CapturesPage() {
           icon={FileWarning}
           title="Couldn't load captures"
           description="The API isn't responding. Check that the backend is running and try again."
+          accent="var(--destructive)"
           action={
             <Button variant="outline" onClick={() => captures.refetch()}>
               <RefreshCw className="size-4" />
@@ -100,7 +103,7 @@ export function CapturesPage() {
         />
       ) : (
         <TooltipProvider delayDuration={200}>
-          <ul className="flex flex-col gap-2">
+          <ul className="flex flex-col gap-2.5">
             {captures.data!.map((c, i) => (
               <CaptureRow
                 key={c.id}
@@ -139,26 +142,42 @@ function CaptureRow({
   rerunBusy,
   deleteBusy,
 }: CaptureRowProps) {
+  const accent =
+    capture.status === "ready"
+      ? "var(--mesh)"
+      : capture.status === "failed"
+        ? "var(--destructive)"
+        : capture.status === "analyzing"
+          ? "var(--primary)"
+          : "var(--warning)";
+
   return (
     <motion.li
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: index * 0.04, duration: 0.3 }}
     >
-      <Card className="transition-shadow hover:shadow-lg hover:border-primary/30">
-        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:gap-6 sm:p-5">
+      <SpotlightCard spotlightColor={accent}>
+        <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:gap-5 sm:p-5">
+          <span
+            aria-hidden
+            className="hidden h-12 w-1 shrink-0 rounded-full sm:block"
+            style={{ background: `linear-gradient(180deg, ${accent}, transparent)` }}
+          />
           <button
             type="button"
             onClick={onOpen}
             className="flex flex-1 flex-col items-start gap-2 text-left"
           >
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-base font-semibold">{capture.original_filename}</span>
+              <span className="text-base font-semibold tracking-tight">
+                {capture.original_filename}
+              </span>
               <StatusPill status={capture.status} />
               <Badge variant="outline">{capture.source}</Badge>
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-              <span>{formatBytes(capture.size_bytes)}</span>
+              <span className="tabular-nums">{formatBytes(capture.size_bytes)}</span>
               <Separator orientation="vertical" className="h-3" />
               <span>{formatRelativeTime(capture.created_at)}</span>
             </div>
@@ -190,7 +209,7 @@ function CaptureRow({
                   size="icon"
                   onClick={onDelete}
                   disabled={deleteBusy}
-                  className="text-destructive hover:text-destructive"
+                  className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                   aria-label="Delete capture"
                 >
                   {deleteBusy ? (
@@ -202,9 +221,17 @@ function CaptureRow({
               </TooltipTrigger>
               <TooltipContent>Delete capture</TooltipContent>
             </Tooltip>
+            <button
+              type="button"
+              onClick={onOpen}
+              className="hidden rounded-md p-2 text-muted-foreground transition-colors hover:text-foreground sm:inline-flex"
+              aria-label="Open"
+            >
+              <ChevronRight className="size-4" />
+            </button>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </SpotlightCard>
     </motion.li>
   );
 }

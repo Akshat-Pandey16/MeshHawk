@@ -5,13 +5,57 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from scapy.layers.dot11 import Dot11, Dot11QoS
-from scapy.utils import PcapReader
+from scapy.utils import PcapNgReader, PcapReader
 
 from meshhawk.core.exceptions import CaptureParseError
 
 _BROADCAST_MAC = "ff:ff:ff:ff:ff:ff"
 _NULL_MAC = "00:00:00:00:00:00"
 _DATA_FRAME_TYPE = 2
+
+_PCAPNG_MAGIC = b"\x0a\x0d\x0d\x0a"
+_PCAP_MAGICS = (b"\xa1\xb2\xc3\xd4", b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\x3c\x4d", b"\x4d\x3c\xb2\xa1")
+_KNOWN_NON_WIFI = {
+    b"btsn": "Bluetooth HCI snoop capture (btsnoop). MeshHawk analyzes 802.11 WiFi captures only.",
+    b"erf\x00": "Endace ERF capture. MeshHawk supports libpcap / pcapng (802.11 WiFi).",
+    b"\x55\x80\x47\x00": "Microsoft Network Monitor capture. MeshHawk supports libpcap / pcapng.",
+}
+
+
+def _detect_format(path: Path) -> tuple[str, bytes]:
+    with path.open("rb") as fh:
+        magic = fh.read(4)
+    if magic == _PCAPNG_MAGIC:
+        return "pcapng", magic
+    if magic in _PCAP_MAGICS:
+        return "pcap", magic
+    if magic in _KNOWN_NON_WIFI:
+        raise CaptureParseError(_KNOWN_NON_WIFI[magic])
+    return "unknown", magic
+
+
+def _open_reader(path: Path):
+    fmt, magic = _detect_format(path)
+    readers = (
+        [PcapNgReader, PcapReader]
+        if fmt == "pcapng"
+        else [PcapReader, PcapNgReader]
+        if fmt == "pcap"
+        else [PcapReader, PcapNgReader]
+    )
+    last_error: Exception | None = None
+    for cls in readers:
+        try:
+            return cls(str(path))
+        except Exception as exc:
+            last_error = exc
+            continue
+    if fmt == "unknown":
+        raise CaptureParseError(
+            f"Unrecognized capture format (magic bytes: {magic.hex()}). "
+            f"Expected libpcap or pcapng.",
+        ) from last_error
+    raise CaptureParseError(f"Unable to open capture: {last_error}") from last_error
 
 
 def _is_unicast(mac: str | None) -> bool:
@@ -61,10 +105,7 @@ class PcapParser:
         stats = PcapStats()
         seen: set[tuple[str, str]] = set()
 
-        try:
-            reader = PcapReader(str(path))
-        except Exception as exc:
-            raise CaptureParseError(f"Unable to open capture: {exc}") from exc
+        reader = _open_reader(path)
 
         try:
             with reader:
@@ -99,6 +140,12 @@ class PcapParser:
                         stats.edge_bssid[edge] = b
         except Exception as exc:
             raise CaptureParseError(f"Failed to parse capture: {exc}") from exc
+
+        if stats.packet_count > 0 and stats.qos_data_count == 0:
+            raise CaptureParseError(
+                "Capture has no 802.11 QoS-data frames — likely not a WiFi capture, "
+                "or was captured without 802.11 monitor mode (so frame headers are absent).",
+            )
 
         return stats
 
