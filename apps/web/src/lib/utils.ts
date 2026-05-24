@@ -17,22 +17,24 @@ export function formatBytes(bytes: number): string {
   return `${value.toFixed(value < 10 ? 2 : 1)} ${units[i]}`;
 }
 
-export function formatRelativeTime(iso: string): string {
+const RELATIVE_RANGES: { limit: number; divisor: number; unit: Intl.RelativeTimeFormatUnit }[] = [
+  { limit: 60, divisor: 1, unit: "second" },
+  { limit: 3600, divisor: 60, unit: "minute" },
+  { limit: 86400, divisor: 3600, unit: "hour" },
+  { limit: 604800, divisor: 86400, unit: "day" },
+  { limit: 2592000, divisor: 604800, unit: "week" },
+  { limit: 31536000, divisor: 2592000, unit: "month" },
+];
+
+export function formatRelativeTime(iso: string | null | undefined): string {
+  if (!iso) return "—";
   const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
   const diff = Math.round((date.getTime() - Date.now()) / 1000);
   const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
-  const ranges: [number, Intl.RelativeTimeFormatUnit][] = [
-    [60, "second"],
-    [3600, "minute"],
-    [86400, "hour"],
-    [604800, "day"],
-    [2592000, "week"],
-    [31536000, "month"],
-  ];
-  for (const [limit, unit] of ranges) {
-    if (Math.abs(diff) < limit) {
-      const divisor = limit === 60 ? 1 : ranges[ranges.indexOf([limit, unit]) - 1][0];
-      return rtf.format(Math.round(diff / divisor), unit);
+  for (const range of RELATIVE_RANGES) {
+    if (Math.abs(diff) < range.limit) {
+      return rtf.format(Math.round(diff / range.divisor), range.unit);
     }
   }
   return rtf.format(Math.round(diff / 31536000), "year");
