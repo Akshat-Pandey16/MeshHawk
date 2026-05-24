@@ -4,7 +4,7 @@ import asyncio
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from scapy.layers.dot11 import Dot11, Dot11QoS
+from scapy.layers.dot11 import Dot11, Dot11Beacon, Dot11Elt, Dot11ProbeResp, Dot11QoS
 from scapy.utils import PcapNgReader, PcapReader
 
 from meshhawk.core.exceptions import CaptureParseError
@@ -97,6 +97,26 @@ class PcapStats:
     edges: list[tuple[str, str]] = field(default_factory=list)
     edge_bssid: dict[tuple[str, str], str] = field(default_factory=dict)
     bssids: set[str] = field(default_factory=set)
+    essid_by_bssid: dict[str, str] = field(default_factory=dict)
+
+
+def _extract_essid(pkt) -> str | None:
+    layer = pkt.getlayer(Dot11Elt)
+    while layer is not None:
+        if getattr(layer, "ID", None) == 0:
+            try:
+                value = bytes(layer.info)
+            except Exception:
+                value = b""
+            try:
+                decoded = value.decode("utf-8", errors="replace").strip()
+            except Exception:
+                decoded = ""
+            if decoded and not all(ch == "\x00" for ch in decoded):
+                return decoded
+            return None
+        layer = layer.payload.getlayer(Dot11Elt) if hasattr(layer, "payload") else None
+    return None
 
 
 class PcapParser:
@@ -114,6 +134,15 @@ class PcapParser:
                     if not pkt.haslayer(Dot11):
                         continue
                     dot11 = pkt[Dot11]
+
+                    if pkt.haslayer(Dot11Beacon) or pkt.haslayer(Dot11ProbeResp):
+                        bssid_mgmt = getattr(dot11, "addr3", None) or getattr(dot11, "addr2", None)
+                        if bssid_mgmt and _is_unicast(bssid_mgmt):
+                            essid = _extract_essid(pkt)
+                            if essid:
+                                stats.essid_by_bssid.setdefault(bssid_mgmt.lower(), essid)
+                        continue
+
                     if dot11.type != _DATA_FRAME_TYPE:
                         continue
                     if not pkt.haslayer(Dot11QoS):

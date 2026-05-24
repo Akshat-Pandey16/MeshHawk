@@ -4,6 +4,7 @@ import asyncio
 import os
 import shutil
 import socket
+import subprocess
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,6 +14,8 @@ from meshhawk.core.logging import get_logger
 from meshhawk.services.storage import FileStorage, StoredFile
 
 log = get_logger(__name__)
+
+_MONITOR_TYPES = {"801", "802", "803", "824"}
 
 
 @dataclass(slots=True)
@@ -32,6 +35,54 @@ def _read_iface_type(iface: str) -> str | None:
         return None
 
 
+def _is_wireless(iface: str) -> bool:
+    return os.path.isdir(f"/sys/class/net/{iface}/phy80211") or os.path.isdir(
+        f"/sys/class/net/{iface}/wireless"
+    )
+
+
+def _iw_mode(iface: str) -> str | None:
+    iw = shutil.which("iw")
+    if iw is None:
+        return None
+    try:
+        result = subprocess.run(
+            [iw, "dev", iface, "info"],
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=False,
+        )
+    except Exception:
+        return None
+    for line in result.stdout.splitlines():
+        line = line.strip()
+        if line.startswith("type "):
+            return line.split(None, 1)[1].strip().lower()
+    return None
+
+
+def _list_interfaces() -> list[str]:
+    try:
+        return sorted(os.listdir("/sys/class/net"))
+    except OSError:
+        return []
+
+
+def _classify(iface: str) -> str | None:
+    if not _is_wireless(iface):
+        return None
+    mode = _iw_mode(iface)
+    if mode == "monitor":
+        return "monitor"
+    iface_type = _read_iface_type(iface)
+    if iface_type in _MONITOR_TYPES:
+        return "monitor"
+    if mode is None and iface.endswith("mon"):
+        return "monitor"
+    return "wireless"
+
+
 class LiveCaptureService:
     def __init__(self, storage: FileStorage) -> None:
         self.storage = storage
@@ -48,21 +99,12 @@ class LiveCaptureService:
 
         monitor: list[str] = []
         wireless: list[str] = []
-        try:
-            from scapy.arch import get_if_list
-            ifaces = get_if_list()
-        except Exception:
-            ifaces = []
-
-        for iface in ifaces:
-            t = _read_iface_type(iface)
-            if t == "803":
+        for iface in _list_interfaces():
+            kind = _classify(iface)
+            if kind == "monitor":
                 monitor.append(iface)
-            elif t == "1":
-                if os.path.isdir(f"/sys/class/net/{iface}/wireless") or os.path.isdir(
-                    f"/sys/class/net/{iface}/phy80211"
-                ):
-                    wireless.append(iface)
+            elif kind == "wireless":
+                wireless.append(iface)
 
         needs_root = os.geteuid() != 0
 

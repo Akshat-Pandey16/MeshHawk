@@ -15,6 +15,7 @@ export
 endif
 
 WEB_PM := $(shell command -v bun >/dev/null 2>&1 && echo bun || (command -v pnpm >/dev/null 2>&1 && echo pnpm || echo npm))
+UV     := $(shell command -v uv 2>/dev/null)
 
 help:
 	@awk 'BEGIN {FS = ":.*##"; printf "\n\033[1;36mMeshHawk\033[0m — make targets\n\n"} \
@@ -32,19 +33,20 @@ setup: env api.install web.install services.up db.migrate db.seed ## one-shot fi
 env: ## copy .env.example -> .env if missing
 	@if [ ! -f $(ENV_FILE) ]; then cp $(ROOT_DIR)/.env.example $(ENV_FILE); echo "Created .env"; fi
 
-doctor: ## verify required toolchain (uv, docker, node/bun)
-	@printf "uv:      "; command -v uv      >/dev/null && uv --version           || echo "MISSING"
-	@printf "docker:  "; command -v docker  >/dev/null && docker --version       || echo "MISSING"
-	@printf "%s:     " "$(WEB_PM)"; command -v $(WEB_PM) >/dev/null && $(WEB_PM) --version || echo "MISSING"
-	@printf "psql:    "; command -v psql    >/dev/null && psql --version         || echo "(optional)"
+doctor: ## verify required toolchain (uv, docker, node/bun, weasyprint libs)
+	@printf "uv:        "; command -v uv      >/dev/null && uv --version           || echo "MISSING"
+	@printf "docker:    "; command -v docker  >/dev/null && docker --version       || echo "MISSING"
+	@printf "%s:       " "$(WEB_PM)"; command -v $(WEB_PM) >/dev/null && $(WEB_PM) --version || echo "MISSING"
+	@printf "psql:      "; command -v psql    >/dev/null && psql --version         || echo "(optional)"
+	@printf "pango:     "; ldconfig -p 2>/dev/null | grep -q libpango-1.0 && echo "found (WeasyPrint PDF reports)" || echo "MISSING — sudo apt install libpango-1.0-0 libpangoft2-1.0-0"
 
 ##@ Dev
 
 dev: services.up ## start api + worker + web concurrently
 	$(MAKE) -j 3 api.dev worker.dev web.dev
 
-api.dev: ## run the API with auto-reload
-	cd $(API_DIR) && uv run uvicorn meshhawk.main:app --reload --host $${MESHHAWK_HOST:-127.0.0.1} --port $${MESHHAWK_PORT:-8000}
+api.dev: ## run the API with auto-reload (sudo: required for live capture)
+	cd $(API_DIR) && sudo -E $(UV) run --no-sync uvicorn meshhawk.main:app --reload --host $${MESHHAWK_HOST:-127.0.0.1} --port $${MESHHAWK_PORT:-8000}
 
 worker.dev: ## run the ARQ worker
 	cd $(API_DIR) && uv run arq meshhawk.queue.worker.WorkerSettings --watch src
@@ -76,7 +78,8 @@ web.upgrade: ## upgrade web deps to latest within package.json ranges
 	else npm update; fi
 
 web.upgrade.latest: ## bump web deps to latest (rewrites package.json via npm-check-updates)
-	cd $(WEB_DIR) && npx --yes npm-check-updates -u && $(MAKE) web.install
+	cd $(WEB_DIR) && npx --yes npm-check-updates -u
+	$(MAKE) -C $(ROOT_DIR) web.install
 
 web.outdated: ## list outdated web deps
 	cd $(WEB_DIR) && \

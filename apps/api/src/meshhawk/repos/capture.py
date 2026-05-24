@@ -70,6 +70,12 @@ class CaptureRepo:
             capture.error_message = error_message
         await self.session.flush()
 
+    async def rename(self, capture: Capture, name: str) -> Capture:
+        capture.original_filename = name.strip()
+        await self.session.flush()
+        await self.session.refresh(capture)
+        return capture
+
     async def delete(self, capture: Capture) -> None:
         await self.session.delete(capture)
         await self.session.flush()

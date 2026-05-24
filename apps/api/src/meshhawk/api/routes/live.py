@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, status
 
 from meshhawk.api.deps import (
@@ -14,6 +16,17 @@ from meshhawk.schemas import CaptureOut, LiveCaptureRequest
 from meshhawk.schemas.system import CapabilitiesOut
 
 router = APIRouter(prefix="/live", tags=["live"])
+
+
+def _resolve_capture_name(payload: LiveCaptureRequest, fallback: str) -> str:
+    if payload.name and payload.name.strip():
+        name = payload.name.strip()
+        if not name.lower().endswith((".pcap", ".pcapng", ".cap")):
+            name = f"{name}.pcap"
+        return name
+    timestamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+    base = fallback.rsplit(".", 1)[0]
+    return f"{base}-{timestamp}.pcap"
 
 
 @router.get("/capabilities", response_model=CapabilitiesOut)
@@ -38,9 +51,10 @@ async def start_live_capture(
     queue: RedisQueueDep,
 ) -> CaptureOut:
     stored = await live.capture(payload.interface, payload.duration_seconds)
+    name = _resolve_capture_name(payload, stored.original_filename)
     capture = await captures.create(
         user_id=current_user.id,
-        original_filename=stored.original_filename,
+        original_filename=name,
         storage_path=str(stored.path),
         csv_storage_path=None,
         size_bytes=stored.size_bytes,

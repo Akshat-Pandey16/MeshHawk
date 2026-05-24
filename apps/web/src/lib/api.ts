@@ -97,6 +97,8 @@ export const capturesApi = {
       })
     ).data;
   },
+  rename: async (id: string, name: string) =>
+    (await apiClient.patch<Capture>(`/captures/${id}`, { original_filename: name })).data,
   remove: async (id: string) => {
     await apiClient.delete(`/captures/${id}`);
   },
@@ -135,8 +137,11 @@ export function triggerBlobDownload(blob: Blob, filename: string) {
 export const liveApi = {
   capabilities: async () =>
     (await apiClient.get<Capabilities>("/live/capabilities")).data,
-  start: async (payload: { interface: string; duration_seconds: number }) =>
-    (await apiClient.post<Capture>("/live/captures", payload)).data,
+  start: async (payload: {
+    interface: string;
+    duration_seconds: number;
+    name?: string | null;
+  }) => (await apiClient.post<Capture>("/live/captures", payload)).data,
 };
 
 export const systemApi = {

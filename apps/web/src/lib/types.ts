@@ -33,6 +33,11 @@ export interface Capture extends CaptureListItem {
 export interface MacEntry {
   mac: string;
   vendor: string | null;
+  essid: string | null;
+}
+
+export function bestLabel(entry: MacEntry): string {
+  return entry.essid?.trim() || entry.vendor?.trim() || entry.mac;
 }
 
 export interface ComponentResult {

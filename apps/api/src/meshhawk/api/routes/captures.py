@@ -14,7 +14,7 @@ from meshhawk.api.deps import (
 from meshhawk.core.exceptions import NotFoundError, UnprocessableError
 from meshhawk.db import SessionDep
 from meshhawk.models import Capture, CaptureSource
-from meshhawk.schemas import CaptureListItem, CaptureOut
+from meshhawk.schemas import CaptureListItem, CaptureOut, CaptureUpdate
 
 router = APIRouter(prefix="/captures", tags=["captures"])
 
@@ -94,6 +94,22 @@ async def upload_capture(
         raise
 
     await queue.enqueue_job("analyze_capture", str(capture.id))
+    return _to_capture_out(capture)
+
+
+@router.patch("/{capture_id}", response_model=CaptureOut)
+async def rename_capture(
+    capture_id: uuid.UUID,
+    payload: CaptureUpdate,
+    current_user: CurrentUser,
+    captures: CaptureRepoDep,
+    session: SessionDep,
+) -> CaptureOut:
+    capture = await captures.get_for_user(capture_id, current_user.id)
+    if capture is None:
+        raise NotFoundError("Capture not found.")
+    await captures.rename(capture, payload.original_filename)
+    await session.commit()
     return _to_capture_out(capture)
 
 

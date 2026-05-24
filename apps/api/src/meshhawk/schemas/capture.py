@@ -27,3 +27,8 @@ class CaptureOut(CaptureListItem):
 class LiveCaptureRequest(BaseModel):
     interface: str = Field(description="Network interface in monitor mode (e.g. wlan0mon).")
     duration_seconds: int = Field(gt=0, le=300)
+    name: str | None = Field(default=None, max_length=255)
+
+
+class CaptureUpdate(BaseModel):
+    original_filename: str = Field(min_length=1, max_length=255)

@@ -95,6 +95,10 @@ who's really talking to whom — without a single byte leaving your machine.
    GIN-indexed), capture status flips to `ready`, and the frontend's React
    Query auto-refetches.
 
+A printable **PDF report** is generated on demand from a Jinja2 HTML
+template, with each component's topology rendered as an inline SVG (matplotlib
++ networkx). The route is `GET /analyses/by-capture/{id}/report.pdf`.
+
 ---
 
 ## Quickstart
@@ -108,6 +112,7 @@ who's really talking to whom — without a single byte leaving your machine.
 | uv | 0.5+ | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
 | Node | 22+ LTS (24 tested) | [nvm](https://github.com/nvm-sh/nvm) recommended |
 | Bun **or** pnpm **or** npm | latest | Makefile auto-detects |
+| Pango (libpango-1.0) | system | Linux: `sudo apt install libpango-1.0-0 libpangoft2-1.0-0` — required by WeasyPrint for PDF reports |
 
 Verify with:
 
@@ -278,6 +283,7 @@ Base path: `/api/v1`. OpenAPI docs at `http://localhost:8000/docs`.
 |---|---|---|
 | `GET` | `/analyses/by-capture/{id}` | Full graph result (`404` until ready) |
 | `POST` | `/analyses/by-capture/{id}/rerun` | Re-queue analysis (`202`) |
+| `GET` | `/analyses/by-capture/{id}/report.pdf` | Render a printable PDF report |
 
 ### Live capture
 

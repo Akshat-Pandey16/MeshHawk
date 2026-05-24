@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Info,
   Loader2,
+  Power,
   Radio,
   RefreshCw,
   ShieldAlert,
@@ -24,6 +25,7 @@ export function LiveScanPage() {
   const navigate = useNavigate();
   const [iface, setIface] = useState<string>("");
   const [duration, setDuration] = useState<number>(30);
+  const [name, setName] = useState<string>("");
 
   useEffect(() => {
     if (!iface && capabilities.data?.monitor_interfaces[0]) {
@@ -41,7 +43,7 @@ export function LiveScanPage() {
         description="Sniff packets directly from a local wireless interface that's in 802.11 monitor mode. Analysis is queued as soon as the sniff completes."
         actions={
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
             onClick={() => capabilities.refetch()}
             disabled={capabilities.isFetching}
@@ -73,7 +75,11 @@ export function LiveScanPage() {
             <CardContent className="h-40 bg-shimmer animate-shimmer rounded-2xl" />
           </Card>
         ) : capabilities.data?.live_capture ? (
-          <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="flex flex-col gap-5"
+          >
             <Card className="border-glow">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
@@ -111,13 +117,30 @@ export function LiveScanPage() {
                   </div>
                 </div>
 
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="name">
+                    Name <span className="ml-1 text-muted-foreground normal-case tracking-normal">(optional)</span>
+                  </Label>
+                  <Input
+                    id="name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="e.g. coffee-shop-1 — auto-named with a timestamp if blank"
+                    maxLength={255}
+                  />
+                </div>
+
                 <Button
                   variant="gradient"
                   size="lg"
                   disabled={!iface || start.isPending}
                   onClick={() =>
                     start.mutate(
-                      { interface: iface, duration_seconds: duration },
+                      {
+                        interface: iface,
+                        duration_seconds: duration,
+                        name: name.trim() || null,
+                      },
                       {
                         onSuccess: (capture) => navigate(`/captures/${capture.id}`),
                       },
@@ -138,14 +161,18 @@ export function LiveScanPage() {
                 </Button>
               </CardContent>
             </Card>
+
+            <StopMonitorCard iface={iface || capabilities.data.monitor_interfaces[0]} />
           </motion.div>
         ) : (
-          <UnavailableCard
-            reason={capabilities.data?.reason}
-            wireless={wireless}
-            needsRoot={capabilities.data?.needs_root ?? false}
-            onRefetch={() => capabilities.refetch()}
-          />
+          <div className="flex flex-col gap-5">
+            <UnavailableCard
+              reason={capabilities.data?.reason}
+              wireless={wireless}
+              needsRoot={capabilities.data?.needs_root ?? false}
+            />
+            {wireless.length > 0 && <StopMonitorCard iface={wireless[0]} variant="muted" />}
+          </div>
         )}
       </div>
     </PageShell>
@@ -162,14 +189,14 @@ interface CalloutProps {
 
 function Callout({ icon: Icon, tone, title, body, action }: CalloutProps) {
   const palette = {
-    warning: { color: "var(--warning)", text: "text-warning" },
-    info: { color: "var(--primary)", text: "text-primary" },
-    danger: { color: "var(--destructive)", text: "text-destructive" },
+    warning: { color: "var(--warning)" },
+    info: { color: "var(--primary)" },
+    danger: { color: "var(--destructive)" },
   }[tone];
   return (
     <Card
-      className="border-l-4 border-l-current"
-      style={{ color: palette.color, borderLeftColor: palette.color }}
+      className="border-l-4"
+      style={{ borderLeftColor: palette.color }}
     >
       <CardContent className="flex flex-col gap-3 p-5 text-foreground sm:flex-row sm:items-start sm:gap-4">
         <div
@@ -195,10 +222,9 @@ interface UnavailableCardProps {
   reason: string | null | undefined;
   wireless: string[];
   needsRoot: boolean;
-  onRefetch: () => void;
 }
 
-function UnavailableCard({ reason, wireless, needsRoot, onRefetch }: UnavailableCardProps) {
+function UnavailableCard({ reason, wireless, needsRoot }: UnavailableCardProps) {
   const exampleIface = wireless[0] ?? "wlan0";
   return (
     <Card>
@@ -256,24 +282,17 @@ function UnavailableCard({ reason, wireless, needsRoot, onRefetch }: Unavailable
         </div>
 
         {wireless.length > 0 && (
-          <div className="rounded-xl border border-border bg-background/40 p-4 font-mono text-xs">
-            <div className="mb-2 text-[10px] uppercase tracking-wider text-muted-foreground">
-              Enable monitor mode (example for {exampleIface})
-            </div>
-            <pre className="overflow-x-auto whitespace-pre text-foreground">
-{`sudo airmon-ng check kill
+          <CommandBlock
+            title={`Enable monitor mode (example for ${exampleIface})`}
+            code={`sudo airmon-ng check kill
 sudo airmon-ng start ${exampleIface}
+
 # then restart the API as root:
 sudo -E uv run uvicorn meshhawk.main:app --reload`}
-            </pre>
-          </div>
+          />
         )}
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" onClick={onRefetch}>
-            <RefreshCw className="size-4" />
-            Re-check
-          </Button>
           <Button asChild variant="gradient">
             <Link to="/captures/new">
               <UploadCloud className="size-4" />
@@ -283,5 +302,50 @@ sudo -E uv run uvicorn meshhawk.main:app --reload`}
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+function StopMonitorCard({ iface, variant }: { iface: string; variant?: "muted" }) {
+  const monIface = iface.endsWith("mon") ? iface : `${iface}mon`;
+  const originalIface = iface.endsWith("mon") ? iface.slice(0, -3) : iface;
+  const headingTone = variant === "muted" ? "text-muted-foreground" : "text-primary";
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className={`flex items-center gap-2 text-base ${headingTone}`}>
+          <Power className="size-4" />
+          Done sniffing? Restore your WiFi
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        <p className="text-sm text-muted-foreground">
+          When you're finished, stop monitor mode so your wireless card can reconnect to networks
+          normally. Run these as root:
+        </p>
+        <CommandBlock
+          title="Stop monitor mode"
+          code={`sudo airmon-ng stop ${monIface}
+sudo systemctl restart NetworkManager
+
+# or, without airmon-ng:
+sudo ip link set ${monIface} down
+sudo iw dev ${monIface} del
+sudo iw phy phy0 interface add ${originalIface} type managed
+sudo ip link set ${originalIface} up
+sudo systemctl restart NetworkManager`}
+        />
+      </CardContent>
+    </Card>
+  );
+}
+
+function CommandBlock({ title, code }: { title: string; code: string }) {
+  return (
+    <div className="rounded-xl border border-border bg-background/40 p-4 font-mono text-xs">
+      <div className="mb-2 text-[10px] uppercase tracking-wider text-muted-foreground">
+        {title}
+      </div>
+      <pre className="overflow-x-auto whitespace-pre text-foreground">{code}</pre>
+    </div>
   );
 }

@@ -38,8 +38,15 @@ class AnalysisPipeline:
             vendors = await self.mac_vendor.lookup(metrics.nodes)
             csv_sections = self._load_csv(capture.csv_storage_path)
 
+            def _entry(mac: str) -> MacEntry:
+                return MacEntry(
+                    mac=mac,
+                    vendor=vendors.get(mac),
+                    essid=stats.essid_by_bssid.get(mac),
+                )
+
             result = GraphResult(
-                nodes=[MacEntry(mac=mac, vendor=vendors.get(mac)) for mac in metrics.nodes],
+                nodes=[_entry(mac) for mac in metrics.nodes],
                 edges=metrics.edges,
                 components=[
                     ComponentResult(
@@ -50,7 +57,7 @@ class AnalysisPipeline:
                         diameter=c.diameter,
                         is_mesh=c.is_mesh,
                         bssids=c.bssids,
-                        nodes=[MacEntry(mac=mac, vendor=vendors.get(mac)) for mac in c.nodes],
+                        nodes=[_entry(mac) for mac in c.nodes],
                         edges=c.edges,
                     )
                     for c in metrics.components

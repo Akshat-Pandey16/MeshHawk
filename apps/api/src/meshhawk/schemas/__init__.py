@@ -12,7 +12,12 @@ from meshhawk.schemas.auth import (
     TokenPair,
     UserOut,
 )
-from meshhawk.schemas.capture import CaptureListItem, CaptureOut, LiveCaptureRequest
+from meshhawk.schemas.capture import (
+    CaptureListItem,
+    CaptureOut,
+    CaptureUpdate,
+    LiveCaptureRequest,
+)
 from meshhawk.schemas.system import CapabilitiesOut, HealthOut
 
 __all__ = [
@@ -20,6 +25,7 @@ __all__ = [
     "CapabilitiesOut",
     "CaptureListItem",
     "CaptureOut",
+    "CaptureUpdate",
     "ComponentResult",
     "ComponentSummary",
     "GraphResult",

@@ -74,6 +74,22 @@ export function useDeleteCapture() {
   });
 }
 
+export function useRenameCapture() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) =>
+      capturesApi.rename(id, name),
+    onSuccess: async (capture) => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: QK.captures }),
+        qc.invalidateQueries({ queryKey: QK.capture(capture.id) }),
+      ]);
+      toast.success("Renamed.");
+    },
+    onError: (e) => toast.error(readApiError(e, "Rename failed.")),
+  });
+}
+
 export function useDownloadReport() {
   return useMutation({
     mutationFn: async (captureId: string) => {

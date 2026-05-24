@@ -10,11 +10,11 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useEffect, useMemo, useState } from "react";
-import { cn } from "@/lib/utils";
-import { macColor, shortMac } from "@/lib/utils";
+import { cn, macColor, shortMac } from "@/lib/utils";
+import { bestLabel, type MacEntry } from "@/lib/types";
 
 interface NetworkGraphProps {
-  nodes: { mac: string; vendor: string | null }[];
+  nodes: MacEntry[];
   edges: [string, string][];
   highlightMesh?: boolean;
   className?: string;
@@ -54,24 +54,28 @@ function NetworkGraphInner({ nodes, edges, highlightMesh, className }: NetworkGr
 
   const rfNodes: Node[] = useMemo(() => {
     const positions = layout(nodes.map((n) => n.mac));
-    return nodes.map((n) => ({
-      id: n.mac,
-      type: "default",
-      position: positions[n.mac] ?? { x: 0, y: 0 },
-      sourcePosition: Position.Right,
-      targetPosition: Position.Left,
-      data: { label: n.vendor ?? shortMac(n.mac) },
-      style: {
-        background: macColor(n.mac),
-        color: "#0b0d12",
-        borderRadius: 999,
-        padding: "6px 12px",
-        fontSize: 11,
-        fontWeight: 600,
-        border: "2px solid rgba(255,255,255,0.25)",
-        boxShadow: `0 0 24px -2px ${macColor(n.mac)}`,
-      },
-    }));
+    return nodes.map((n) => {
+      const label = bestLabel(n);
+      const displayLabel = label === n.mac ? shortMac(n.mac) : label;
+      return {
+        id: n.mac,
+        type: "default",
+        position: positions[n.mac] ?? { x: 0, y: 0 },
+        sourcePosition: Position.Right,
+        targetPosition: Position.Left,
+        data: { label: displayLabel },
+        style: {
+          background: macColor(n.mac),
+          color: "#0b0d12",
+          borderRadius: 999,
+          padding: "6px 12px",
+          fontSize: 11,
+          fontWeight: 600,
+          border: "2px solid rgba(255,255,255,0.25)",
+          boxShadow: `0 0 24px -2px ${macColor(n.mac)}`,
+        },
+      };
+    });
   }, [nodes]);
 
   const rfEdges: Edge[] = useMemo(
