@@ -93,6 +93,7 @@ def _resolve_addresses(dot11: Dot11) -> tuple[str | None, str | None, str | None
 @dataclass(slots=True)
 class PcapStats:
     packet_count: int = 0
+    wlan_frame_count: int = 0
     qos_data_count: int = 0
     edges: list[tuple[str, str]] = field(default_factory=list)
     edge_bssid: dict[tuple[str, str], str] = field(default_factory=dict)
@@ -134,6 +135,7 @@ class PcapParser:
                     if not pkt.haslayer(Dot11):
                         continue
                     dot11 = pkt[Dot11]
+                    stats.wlan_frame_count += 1
 
                     if pkt.haslayer(Dot11Beacon) or pkt.haslayer(Dot11ProbeResp):
                         bssid_mgmt = getattr(dot11, "addr3", None) or getattr(dot11, "addr2", None)
@@ -170,10 +172,11 @@ class PcapParser:
         except Exception as exc:
             raise CaptureParseError(f"Failed to parse capture: {exc}") from exc
 
-        if stats.packet_count > 0 and stats.qos_data_count == 0:
+        if stats.packet_count > 0 and stats.wlan_frame_count == 0:
             raise CaptureParseError(
-                "Capture has no 802.11 QoS-data frames — likely not a WiFi capture, "
-                "or was captured without 802.11 monitor mode (so frame headers are absent).",
+                "Capture has no 802.11 frames at all — this doesn't look like a WiFi capture. "
+                "Either the file is from another medium (Ethernet, Bluetooth, USB), or it was "
+                "recorded without monitor mode (which strips 802.11 headers).",
             )
 
         return stats

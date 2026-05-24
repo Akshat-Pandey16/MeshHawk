@@ -3,6 +3,7 @@ import { LogOut, Menu, Radio, Settings, User, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { Logo } from "@/components/layout/Logo";
+import { MonitorToggle } from "@/components/layout/MonitorToggle";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -87,6 +88,7 @@ export function Navbar() {
         )}
 
         <div className="ml-auto flex items-center gap-2">
+          <MonitorToggle />
           <ThemeToggle />
           {user ? (
             <>

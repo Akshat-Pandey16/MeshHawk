@@ -142,6 +142,20 @@ export const liveApi = {
     duration_seconds: number;
     name?: string | null;
   }) => (await apiClient.post<Capture>("/live/captures", payload)).data,
+  enableMonitor: async (iface: string) =>
+    (
+      await apiClient.post<{ interface: string; capabilities: Capabilities }>(
+        "/live/monitor-mode/enable",
+        { interface: iface },
+      )
+    ).data,
+  disableMonitor: async (iface: string) =>
+    (
+      await apiClient.post<{ interface: string; capabilities: Capabilities }>(
+        "/live/monitor-mode/disable",
+        { interface: iface },
+      )
+    ).data,
 };
 
 export const systemApi = {

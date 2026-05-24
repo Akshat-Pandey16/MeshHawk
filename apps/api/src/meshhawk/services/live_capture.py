@@ -130,6 +130,85 @@ class LiveCaptureService:
 
         return CaptureCapability(True, monitor, wireless, False)
 
+    async def enable_monitor(self, interface: str) -> str:
+        if os.geteuid() != 0:
+            raise LiveCaptureUnavailableError(
+                "Switching monitor mode requires root. Run the API with sudo."
+            )
+        if not _is_wireless(interface):
+            raise LiveCaptureUnavailableError(
+                f"Interface {interface!r} is not a wireless interface."
+            )
+        if shutil.which("airmon-ng") is not None:
+            await self._run(["airmon-ng", "check", "kill"])
+            stdout = await self._run(["airmon-ng", "start", interface])
+            mon_iface = self._extract_airmon_iface(stdout, interface)
+        else:
+            if shutil.which("iw") is None:
+                raise LiveCaptureUnavailableError(
+                    "Neither `airmon-ng` nor `iw` was found in PATH."
+                )
+            mon_iface = f"{interface}mon"
+            await self._run(["ip", "link", "set", interface, "down"])
+            await self._run(["iw", "dev", interface, "set", "type", "monitor"])
+            await self._run(["ip", "link", "set", interface, "up"])
+            mon_iface = interface
+        log.info("monitor_mode_enabled", iface=mon_iface)
+        return mon_iface
+
+    async def disable_monitor(self, interface: str) -> None:
+        if os.geteuid() != 0:
+            raise LiveCaptureUnavailableError(
+                "Switching monitor mode requires root. Run the API with sudo."
+            )
+        original = interface[:-3] if interface.endswith("mon") else interface
+        if shutil.which("airmon-ng") is not None:
+            await self._run(["airmon-ng", "stop", interface])
+        else:
+            if shutil.which("iw") is None:
+                raise LiveCaptureUnavailableError(
+                    "Neither `airmon-ng` nor `iw` was found in PATH."
+                )
+            await self._run(["ip", "link", "set", interface, "down"])
+            if interface.endswith("mon"):
+                await self._run(["iw", "dev", interface, "del"])
+            else:
+                await self._run(["iw", "dev", interface, "set", "type", "managed"])
+                await self._run(["ip", "link", "set", interface, "up"])
+        if shutil.which("systemctl") is not None:
+            try:
+                await self._run(["systemctl", "restart", "NetworkManager"])
+            except LiveCaptureUnavailableError as exc:
+                log.warning("network_manager_restart_failed", error=str(exc))
+        log.info("monitor_mode_disabled", iface=interface, original=original)
+
+    @staticmethod
+    def _extract_airmon_iface(stdout: str, requested: str) -> str:
+        for line in stdout.splitlines():
+            stripped = line.strip()
+            for marker in ("monitor mode enabled on ", "monitor mode vif enabled on ", "monitor mode vif enabled for "):
+                if marker in stripped:
+                    return stripped.split(marker, 1)[1].strip().split()[0].rstrip(")").rstrip(":")
+        return f"{requested}mon"
+
+    @staticmethod
+    async def _run(cmd: list[str]) -> str:
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT
+            )
+            stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=15)
+        except TimeoutError as exc:
+            raise LiveCaptureUnavailableError(f"{cmd[0]} timed out.") from exc
+        except FileNotFoundError as exc:
+            raise LiveCaptureUnavailableError(f"{cmd[0]}: command not found.") from exc
+        output = stdout.decode("utf-8", errors="replace")
+        if proc.returncode != 0:
+            raise LiveCaptureUnavailableError(
+                f"{' '.join(cmd)} failed (exit {proc.returncode}): {output.strip()[:200]}"
+            )
+        return output
+
     async def capture(self, interface: str, duration_seconds: int) -> StoredFile:
         cap = self.capability()
         if not cap.available:

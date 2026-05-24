@@ -161,6 +161,38 @@ export function AnalysisPage() {
         </Card>
       )}
 
+      {analysisReady && analysis.data && analysis.data.node_count === 0 && (
+        <Card className="border-l-4" style={{ borderLeftColor: "var(--warning)" }}>
+          <CardContent className="flex flex-col gap-2 p-5 text-sm sm:flex-row sm:items-start sm:gap-4">
+            <div
+              className="grid size-10 shrink-0 place-items-center rounded-lg"
+              style={{
+                background: "color-mix(in oklch, var(--warning) 14%, transparent)",
+                color: "var(--warning)",
+              }}
+            >
+              <Sparkles className="size-5" />
+            </div>
+            <div className="flex flex-1 flex-col gap-1">
+              <h3 className="text-sm font-semibold">No data frames captured</h3>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                The capture parsed cleanly but contained no 802.11 QoS-data frames to graph.
+                Common causes: the scan window was too short, the AP/clients were idle, or your
+                card was sniffing a different channel than the active network. Try a longer
+                duration, set the channel with{" "}
+                <code className="rounded bg-muted px-1 text-xs">iw dev {"<iface>"} set channel N</code>,
+                or upload a denser capture.
+              </p>
+            </div>
+            {cap.source === "live" && (
+              <Button asChild variant="outline" size="sm">
+                <Link to="/live">Run another scan</Link>
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
       {analysisReady && analysis.data && (
         <div className="mt-2 flex flex-col gap-6">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

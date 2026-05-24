@@ -18,14 +18,23 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useCapabilities, useStartLiveCapture } from "@/hooks/useCaptures";
+import { cn } from "@/lib/utils";
 
 export function LiveScanPage() {
   const capabilities = useCapabilities();
   const start = useStartLiveCapture();
   const navigate = useNavigate();
   const [iface, setIface] = useState<string>("");
-  const [duration, setDuration] = useState<number>(30);
+  const [durationPreset, setDurationPreset] = useState<number | "custom">(30);
+  const [customDuration, setCustomDuration] = useState<string>("60");
   const [name, setName] = useState<string>("");
+
+  const parsedDuration = (() => {
+    if (durationPreset !== "custom") return durationPreset;
+    const n = Number.parseInt(customDuration, 10);
+    return Number.isFinite(n) ? n : Number.NaN;
+  })();
+  const durationValid = Number.isFinite(parsedDuration) && parsedDuration >= 1 && parsedDuration <= 300;
 
   useEffect(() => {
     if (!iface && capabilities.data?.monitor_interfaces[0]) {
@@ -88,33 +97,77 @@ export function LiveScanPage() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="flex flex-col gap-5">
-                <div className="grid gap-4 sm:grid-cols-[1fr_140px]">
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="iface">Monitor interface</Label>
-                    <select
-                      id="iface"
-                      value={iface}
-                      onChange={(e) => setIface(e.target.value)}
-                      className="flex h-11 w-full rounded-lg border border-border-strong bg-surface px-3 text-sm focus-visible:bg-surface focus-visible:ring-[3px] focus-visible:ring-ring/40"
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="iface">Monitor interface</Label>
+                  <select
+                    id="iface"
+                    value={iface}
+                    onChange={(e) => setIface(e.target.value)}
+                    className="flex h-11 w-full rounded-lg border border-border-strong bg-surface px-3 text-sm focus-visible:bg-surface focus-visible:ring-[3px] focus-visible:ring-ring/40"
+                  >
+                    {capabilities.data.monitor_interfaces.map((i) => (
+                      <option key={i} value={i}>
+                        {i}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <Label>Duration</Label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {[15, 30, 45].map((s) => {
+                      const active = durationPreset === s;
+                      return (
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={() => setDurationPreset(s)}
+                          className={cn(
+                            "rounded-lg border px-4 py-2 text-sm font-medium transition-colors",
+                            active
+                              ? "border-primary bg-primary/15 text-primary"
+                              : "border-border-strong bg-surface text-muted-foreground hover:text-foreground hover:border-foreground/30",
+                          )}
+                        >
+                          {s}s
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      onClick={() => setDurationPreset("custom")}
+                      className={cn(
+                        "rounded-lg border px-4 py-2 text-sm font-medium transition-colors",
+                        durationPreset === "custom"
+                          ? "border-primary bg-primary/15 text-primary"
+                          : "border-border-strong bg-surface text-muted-foreground hover:text-foreground hover:border-foreground/30",
+                      )}
                     >
-                      {capabilities.data.monitor_interfaces.map((i) => (
-                        <option key={i} value={i}>
-                          {i}
-                        </option>
-                      ))}
-                    </select>
+                      Custom
+                    </button>
+                    {durationPreset === "custom" && (
+                      <div className="ml-1 flex items-center gap-1.5">
+                        <Input
+                          id="dur"
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          max={300}
+                          value={customDuration}
+                          onChange={(e) => setCustomDuration(e.target.value)}
+                          className="h-10 w-24"
+                          aria-invalid={!durationValid}
+                        />
+                        <span className="text-xs text-muted-foreground">seconds (1–300)</span>
+                      </div>
+                    )}
                   </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="dur">Duration (s)</Label>
-                    <Input
-                      id="dur"
-                      type="number"
-                      min={1}
-                      max={300}
-                      value={duration}
-                      onChange={(e) => setDuration(Number.parseInt(e.target.value, 10) || 30)}
-                    />
-                  </div>
+                  {!durationValid && (
+                    <p className="text-xs text-destructive">
+                      Enter a number between 1 and 300.
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex flex-col gap-1.5">
@@ -133,12 +186,12 @@ export function LiveScanPage() {
                 <Button
                   variant="gradient"
                   size="lg"
-                  disabled={!iface || start.isPending}
+                  disabled={!iface || !durationValid || start.isPending}
                   onClick={() =>
                     start.mutate(
                       {
                         interface: iface,
-                        duration_seconds: duration,
+                        duration_seconds: parsedDuration as number,
                         name: name.trim() || null,
                       },
                       {
@@ -150,7 +203,7 @@ export function LiveScanPage() {
                   {start.isPending ? (
                     <>
                       <Loader2 className="size-4 animate-spin" />
-                      Capturing for {duration}s…
+                      Capturing for {parsedDuration}s…
                     </>
                   ) : (
                     <>

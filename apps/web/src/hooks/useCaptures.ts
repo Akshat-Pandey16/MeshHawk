@@ -117,7 +117,32 @@ export function useCapabilities() {
   return useQuery({
     queryKey: QK.capabilities,
     queryFn: liveApi.capabilities,
-    staleTime: 5 * 60 * 1000,
+    staleTime: 30 * 1000,
+    refetchInterval: 30 * 1000,
+  });
+}
+
+export function useEnableMonitor() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (iface: string) => liveApi.enableMonitor(iface),
+    onSuccess: async (data) => {
+      qc.setQueryData(QK.capabilities, data.capabilities);
+      toast.success(`Monitor mode enabled on ${data.interface}.`);
+    },
+    onError: (e) => toast.error(readApiError(e, "Could not enable monitor mode.")),
+  });
+}
+
+export function useDisableMonitor() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (iface: string) => liveApi.disableMonitor(iface),
+    onSuccess: async (data) => {
+      qc.setQueryData(QK.capabilities, data.capabilities);
+      toast.success(`Monitor mode disabled on ${data.interface}.`);
+    },
+    onError: (e) => toast.error(readApiError(e, "Could not disable monitor mode.")),
   });
 }
 
